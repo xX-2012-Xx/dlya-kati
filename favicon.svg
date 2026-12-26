@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#231a44"/>
+      <stop offset="0.6" stop-color="#0c0a20"/>
+      <stop offset="1" stop-color="#04030c"/>
+    </radialGradient>
+    <radialGradient id="petal" cx="50%" cy="72%" r="75%">
+      <stop offset="0" stop-color="#8d314b"/>
+      <stop offset="0.45" stop-color="#de90a5"/>
+      <stop offset="1" stop-color="#fde9ee"/>
+    </radialGradient>
+    <radialGradient id="heart" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#531128"/>
+      <stop offset="1" stop-color="#a84766" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#sky)"/>
+  <circle cx="14" cy="13" r="1.1" fill="#fff" opacity="0.8"/>
+  <circle cx="52" cy="10" r="0.9" fill="#ffe6f0" opacity="0.7"/>
+  <circle cx="56" cy="24" r="0.8" fill="#fff" opacity="0.5"/>
+  <circle cx="8" cy="30" r="0.8" fill="#fff" opacity="0.5"/>
+  <g transform="translate(32 33)">
+    <g fill="url(#petal)" stroke="#fff6f9" stroke-opacity="0.45" stroke-width="0.7">
+      <path d="M0 0 C-5 -3 -7 -10 -3 -15 Q0 -12 3 -15 C7 -10 5 -3 0 0 Z" transform="rotate(0)"/>
+      <path d="M0 0 C-5 -3 -7 -10 -3 -15 Q0 -12 3 -15 C7 -10 5 -3 0 0 Z" transform="rotate(72)"/>
+      <path d="M0 0 C-5 -3 -7 -10 -3 -15 Q0 -12 3 -15 C7 -10 5 -3 0 0 Z" transform="rotate(144)"/>
+      <path d="M0 0 C-5 -3 -7 -10 -3 -15 Q0 -12 3 -15 C7 -10 5 -3 0 0 Z" transform="rotate(216)"/>
+      <path d="M0 0 C-5 -3 -7 -10 -3 -15 Q0 -12 3 -15 C7 -10 5 -3 0 0 Z" transform="rotate(288)"/>
+    </g>
+    <circle r="5" fill="url(#heart)"/>
+    <circle r="1.4" fill="#43102a"/>
+  </g>
+  <path d="M30 46 L32 56 M34 46 L35 57 M37 47 L40 55" stroke="#8a6858" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <path d="M26 50 Q32 46 38 50" stroke="#8c79d8" stroke-width="3" stroke-linecap="round" fill="none"/>
+</svg>

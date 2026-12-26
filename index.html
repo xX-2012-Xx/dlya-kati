@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#020207">
+  <title>Для Кати — букет сакуры под луной</title>
+  <meta name="description" content="Букет сакуры под большой луной и цветущими ветками — для Кати.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1 class="sr-only">Этот букет сакуры — для Кати. С нежностью и теплом.</h1>
+  <canvas id="scene" role="img" aria-label="Ночное небо, большая луна, ветки цветущей сакуры и букет из стразов; кружатся лепестки. Надпись: «Этот букет для Кати. С нежностью и теплом»."></canvas>
+  <noscript><p class="noscript">Чтобы увидеть букет, включите JavaScript.</p></noscript>
+
+  <button id="music" class="music-btn" type="button" aria-pressed="false" aria-label="Включить музыку">
+    <span class="music-ico" aria-hidden="true">♪</span><span class="music-label">музыка</span>
+  </button>
+
+  <script src="art.js"></script>
+  <script src="moon.js"></script>
+  <script src="mosaic.js"></script>
+  <script src="scene.js"></script>
+  <script src="music.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
