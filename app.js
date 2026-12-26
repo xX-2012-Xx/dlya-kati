@@ -32,6 +32,7 @@
 
   function arm(e) {
     if (fromButton(e)) return;
+    if (e && e.isTrusted === false) return; // только настоящий жест пользователя
     if (!muted && !music.playing) {
       music.start();
       paint();

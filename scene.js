@@ -2,7 +2,7 @@
 
 (function () {
   const canvas = document.getElementById('scene');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   const TAU = Math.PI * 2;
   const FRAME = Art.FRAME;
   const MOON = Art.MOON;
@@ -11,6 +11,10 @@
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Вступление растянуто во столько раз (1.5 — в полтора раза медленнее).
   const INTRO_SLOW = 1.5;
+  // Облегчённый режим для телефонов и слабых устройств.
+  const LITE = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 640 ||
+    (navigator.deviceMemory && navigator.deviceMemory <= 2);
 
   const state = {
     w: 0, h: 0, dpr: 1, s: 1, ox: 0, oy: 0,
@@ -25,9 +29,35 @@
   const rand = (a, b) => a + Math.random() * (b - a);
 
   // ---------- луна: процедурная, в кэше ----------
-  const MOON_N = 896;
+  const MOON_N = LITE ? 640 : 896;
   const moonCanvas = Moon.render(MOON_N);
   const moonR = MOON.r * (MOON_N / 2) / (MOON_N / 2 - 6);
+
+  // сияние вокруг луны — один раз в кэш, чтобы не строить градиенты каждый кадр
+  const GLOW_G = MOON.r * 3.4;
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = glowCanvas.height = Math.ceil(GLOW_G * 2 * 1.25);
+  (function () {
+    const g = glowCanvas.getContext('2d');
+    g.scale(glowCanvas.width / (GLOW_G * 2), glowCanvas.width / (GLOW_G * 2));
+    g.translate(GLOW_G, GLOW_G);
+    let gr = g.createRadialGradient(0, 0, MOON.r * 0.9, 0, 0, MOON.r * 3.4);
+    gr.addColorStop(0, 'rgba(196,214,255,0.42)');
+    gr.addColorStop(0.32, 'rgba(140,170,242,0.16)');
+    gr.addColorStop(1, 'rgba(80,110,200,0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(0, 0, MOON.r * 3.4, 0, TAU);
+    g.fill();
+    gr = g.createRadialGradient(0, 0, MOON.r * 0.9, 0, 0, MOON.r * 1.4);
+    gr.addColorStop(0, 'rgba(255,247,228,0.4)');
+    gr.addColorStop(0.55, 'rgba(226,234,255,0.1)');
+    gr.addColorStop(1, 'rgba(200,220,255,0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(0, 0, MOON.r * 1.4, 0, TAU);
+    g.fill();
+  })();
 
   // ---------- фоновые ветки сакуры: гладкие, приглушённые ----------
   const BR_RES = 2;
@@ -53,7 +83,7 @@
 
   const art = Mosaic.build(smooth, {
     cell: 2.4, res: 2.5, alphaMin: 16, sat: 1.16, boost: 1.07,
-    jitter: 0.1, sparkleRate: 0.006, seed: 77,
+    jitter: 0.1, sparkleRate: 0.006, seed: 77, sampleMul: LITE ? 0.42 : 1,
   });
 
   (function shuffle(a) {
@@ -63,7 +93,7 @@
       const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
     }
   })(art.sparkles);
-  art.sparkles.length = Math.min(art.sparkles.length, 150);
+  art.sparkles.length = Math.min(art.sparkles.length, LITE ? 70 : 150);
 
   // ---------- частицы, из которых собирается букет ----------
   const FLY = { cx: 296, cy: 304, start: 0.45, end: 2.3 };
@@ -101,12 +131,12 @@
   })();
 
   // ---------- «кристаллизация» мозаики: тайлы проявляются вслед за бусинами ----------
-  const REV = { t0: 0.98, span: 1.12, fade: 0.13 };
+  const REV = { t0: 0.98, span: 1.12, fade: LITE ? 0.09 : 0.13 };
   const revealCv = document.createElement('canvas');
   revealCv.width = art.canvas.width;
   revealCv.height = art.canvas.height;
   const rctx = revealCv.getContext('2d');
-  const TC = 4; // ячеек мозаики в одном тайле
+  const TC = LITE ? 8 : 4; // ячеек мозаики в одном тайле (на телефоне крупнее — меньше работы)
   const tiles = [];
   (function buildTiles() {
     const r = Mosaic.rng(515);
@@ -148,10 +178,10 @@
   function makeStars() {
     stars = [];
     const r = Mosaic.rng(42);
-    const count = clamp(Math.round((state.w * state.h) / 7500), 60, 460);
+    const count = clamp(Math.round((state.w * state.h) / (LITE ? 15000 : 7500)), 40, LITE ? 200 : 460);
     const tints = ['#ffffff', '#e6eeff', '#fff2e2', '#ffe6f0', '#dfe4ff'];
     for (let i = 0; i < count; i++) {
-      const big = r() < 0.06;
+      const big = r() < (LITE ? 0.035 : 0.06);
       stars.push({
         x: r() * state.w, y: r() * state.h,
         r: big ? 1.1 + r() * 1.1 : 0.35 + Math.pow(r(), 2.2) * 1.05,
@@ -167,7 +197,7 @@
   const nearPetals = [];
   const ink = [];
   const strokes = [];
-  const pointer = { down: false, lx: 0, ly: 0, mx: 0, my: 0, step: 0, stroke: null };
+  const pointer = { down: false, id: null, lx: 0, ly: 0, mx: 0, my: 0, step: 0, stroke: null };
   let strokeSeq = 0;
 
   function placePetal(p, fromTop) {
@@ -197,8 +227,8 @@
     return p;
   }
 
-  for (let i = 0; i < 7; i++) farPetals.push(makePetal(true));
-  for (let i = 0; i < 15; i++) nearPetals.push(makePetal(false));
+  for (let i = 0; i < (LITE ? 5 : 7); i++) farPetals.push(makePetal(true));
+  for (let i = 0; i < (LITE ? 10 : 15); i++) nearPetals.push(makePetal(false));
 
   function updatePetals(list, dt, t) {
     const b = state.bounds;
@@ -234,36 +264,40 @@
   }
 
   // ---------- вспомогательные формы ----------
-  function drawStar(x, y, s, alpha, color, rot) {
+  function drawStarOn(g, x, y, s, alpha, color, rot) {
     if (alpha <= 0.01) return;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = color || '#ffffff';
-    ctx.translate(x, y);
-    if (rot) ctx.rotate(rot);
+    g.save();
+    g.globalAlpha = alpha;
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = color || '#ffffff';
+    g.translate(x, y);
+    if (rot) g.rotate(rot);
     const L = s * 1.9;
-    ctx.beginPath();
-    ctx.moveTo(0, -L);
-    ctx.quadraticCurveTo(s * 0.16, -s * 0.16, L, 0);
-    ctx.quadraticCurveTo(s * 0.16, s * 0.16, 0, L);
-    ctx.quadraticCurveTo(-s * 0.16, s * 0.16, -L, 0);
-    ctx.quadraticCurveTo(-s * 0.16, -s * 0.16, 0, -L);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(0, 0, s * 0.62, 0, TAU);
-    ctx.fill();
-    ctx.restore();
+    g.beginPath();
+    g.moveTo(0, -L);
+    g.quadraticCurveTo(s * 0.16, -s * 0.16, L, 0);
+    g.quadraticCurveTo(s * 0.16, s * 0.16, 0, L);
+    g.quadraticCurveTo(-s * 0.16, s * 0.16, -L, 0);
+    g.quadraticCurveTo(-s * 0.16, -s * 0.16, 0, -L);
+    g.fill();
+    g.beginPath();
+    g.arc(0, 0, s * 0.62, 0, TAU);
+    g.fill();
+    g.restore();
   }
 
-  function drawSpaced(text, cx, y, spacing) {
+  function drawStar(x, y, s, alpha, color, rot) {
+    drawStarOn(ctx, x, y, s, alpha, color, rot);
+  }
+
+  function spacedOn(g, text, cx, y, spacing) {
     const chars = Array.from(text);
-    const widths = chars.map((ch) => ctx.measureText(ch).width);
+    const widths = chars.map((ch) => g.measureText(ch).width);
     const total = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
     let x = cx - total / 2;
-    ctx.textAlign = 'left';
+    g.textAlign = 'left';
     for (let i = 0; i < chars.length; i++) {
-      ctx.fillText(chars[i], x, y);
+      g.fillText(chars[i], x, y);
       x += widths[i] + spacing;
     }
     return total;
@@ -277,6 +311,90 @@
   const TITLE_FONT = '400 150px Gabriola, "Segoe Script", "Snell Roundhand", "Apple Chancery", "Palatino Linotype", Georgia, serif';
   const FOOT_FONT = 'italic 27px Georgia, "Palatino Linotype", "Times New Roman", serif';
 
+  // Надпись один раз рисуется в слои-кэши (свечение и градиенты запекаются),
+  // а каждый кадр только выводится с нужной прозрачностью — так намного легче телефону.
+  const TX = 2;
+  function textLayer(y0, h, draw) {
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(FRAME.w * TX);
+    c.height = Math.ceil(h * TX);
+    const g = c.getContext('2d');
+    g.scale(TX, TX);
+    g.translate(0, -y0);
+    draw(g);
+    return c;
+  }
+  const HALO_L = { y: 630, h: 380 };
+  const CAP_L = { y: 670, h: 56 };
+  const TITLE_L = { y: 686, h: 216 };
+  const RULE_L = { y: 858, h: 58 };
+  const FOOT_L = { y: 892, h: 68 };
+
+  const haloLayer = textLayer(HALO_L.y, HALO_L.h, (g) => {
+    const halo = g.createRadialGradient(288, 824, 10, 288, 824, 230);
+    halo.addColorStop(0, 'rgba(255,130,170,0.14)');
+    halo.addColorStop(0.55, 'rgba(255,110,156,0.05)');
+    halo.addColorStop(1, 'rgba(255,110,156,0)');
+    g.fillStyle = halo;
+    g.fillRect(28, 650, 520, 340);
+  });
+  const capLayer = textLayer(CAP_L.y, CAP_L.h, (g) => {
+    g.font = CAP_FONT;
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = 'rgba(244,218,229,0.86)';
+    const w = spacedOn(g, CAPTION, 288, 706, 7);
+    drawStarOn(g, 288 - w / 2 - 26, 699, 3.6, 0.85, '#ffd9e6');
+    drawStarOn(g, 288 + w / 2 + 26, 699, 3.6, 0.85, '#ffd9e6');
+  });
+  const titleLayer = textLayer(TITLE_L.y, TITLE_L.h, (g) => {
+    g.font = TITLE_FONT;
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    const y = 840;
+    const grad = g.createLinearGradient(0, y - 108, 0, y + 30);
+    grad.addColorStop(0, '#fff5f8');
+    grad.addColorStop(0.34, '#ffdce8');
+    grad.addColorStop(0.7, '#ffb3cd');
+    grad.addColorStop(1, '#e88cae');
+    g.fillStyle = grad;
+    g.shadowColor = 'rgba(255,110,165,0.6)';
+    g.shadowBlur = 26 * TX;
+    g.fillText(TITLE, 288, y);
+    g.shadowBlur = 26 * TX * 0.45;
+    g.shadowColor = 'rgba(255,190,150,0.45)';
+    g.fillText(TITLE, 288, y);
+  });
+  const ruleLayer = textLayer(RULE_L.y, RULE_L.h, (g) => {
+    const y = 886;
+    g.lineWidth = 1.15;
+    for (const dir of [-1, 1]) {
+      const x0 = 288 + dir * 24;
+      const x1 = 288 + dir * 142;
+      const gr = g.createLinearGradient(x0, 0, x1, 0);
+      gr.addColorStop(0, 'rgba(255,205,222,0.72)');
+      gr.addColorStop(1, 'rgba(255,205,222,0)');
+      g.strokeStyle = gr;
+      g.beginPath();
+      g.moveTo(x0, y);
+      g.lineTo(x1, y);
+      g.stroke();
+    }
+    drawStarOn(g, 288, y, 4.6, 0.95, '#ffe6ef');
+  });
+  const footLayer = textLayer(FOOT_L.y, FOOT_L.h, (g) => {
+    g.font = FOOT_FONT;
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = 'rgba(240,210,223,0.9)';
+    spacedOn(g, FOOTER, 288, 932, 1.6);
+  });
+
+  // ширина заголовка — для бегущего блика
+  const TITLE_W = (function () {
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = TITLE_FONT;
+    return c.measureText(TITLE).width;
+  })();
+
   function drawInscription(t) {
     const it = t / INTRO_SLOW;
     const P = state.reduced ? { cap: 1, title: 1, foot: 1, rule: 1 } : {
@@ -288,50 +406,28 @@
     if (P.title <= 0) return;
     const cx = 288;
 
-    const halo = ctx.createRadialGradient(cx, 824, 10, cx, 824, 230);
-    halo.addColorStop(0, 'rgba(255,130,170,' + (0.14 * P.title) + ')');
-    halo.addColorStop(0.55, 'rgba(255,110,156,' + (0.05 * P.title) + ')');
-    halo.addColorStop(1, 'rgba(255,110,156,0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(cx - 260, 650, 520, 340);
+    ctx.save();
+    ctx.globalAlpha = P.title;
+    ctx.drawImage(haloLayer, 0, HALO_L.y, FRAME.w, HALO_L.h);
+    ctx.restore();
 
     if (P.cap > 0) {
       ctx.save();
-      ctx.font = CAP_FONT;
-      ctx.textBaseline = 'alphabetic';
-      const y = 706 + (1 - P.cap) * 12;
-      ctx.fillStyle = 'rgba(244,218,229,' + (0.86 * P.cap) + ')';
-      const w = drawSpaced(CAPTION, cx, y, 7);
+      ctx.globalAlpha = P.cap;
+      ctx.drawImage(capLayer, 0, CAP_L.y + (1 - P.cap) * 12, FRAME.w, CAP_L.h);
       ctx.restore();
-      drawStar(cx - w / 2 - 26, y - 7, 3.6, 0.85 * P.cap, '#ffd9e6');
-      drawStar(cx + w / 2 + 26, y - 7, 3.6, 0.85 * P.cap, '#ffd9e6');
     }
 
     if (P.title > 0) {
+      const rise = (1 - P.title) * 22;
       ctx.save();
-      ctx.font = TITLE_FONT;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      const y = 840 + (1 - P.title) * 22;
-      const grad = ctx.createLinearGradient(0, y - 108, 0, y + 30);
-      grad.addColorStop(0, '#fff5f8');
-      grad.addColorStop(0.34, '#ffdce8');
-      grad.addColorStop(0.7, '#ffb3cd');
-      grad.addColorStop(1, '#e88cae');
-      ctx.fillStyle = grad;
       ctx.globalAlpha = P.title;
-      const blur = 26 * state.s * state.dpr;
-      ctx.shadowColor = 'rgba(255,110,165,' + (0.6 * P.title) + ')';
-      ctx.shadowBlur = blur;
-      ctx.fillText(TITLE, cx, y);
-      ctx.shadowBlur = blur * 0.45;
-      ctx.shadowColor = 'rgba(255,190,150,' + (0.45 * P.title) + ')';
-      ctx.fillText(TITLE, cx, y);
+      ctx.drawImage(titleLayer, 0, TITLE_L.y + rise, FRAME.w, TITLE_L.h);
+      ctx.restore();
 
       if (!state.reduced && P.title > 0.85) {
-        const tm = ctx.measureText(TITLE);
-        const left = cx - tm.width / 2 - 40;
-        const right = cx + tm.width / 2 + 40;
+        const left = cx - TITLE_W / 2 - 40;
+        const right = cx + TITLE_W / 2 + 40;
         const period = 4.4;
         const pos = ((t + 0.6) % period) / period;
         const bx = lerp(left - 90, right + 90, pos);
@@ -340,71 +436,84 @@
         shine.addColorStop(0, 'rgba(255,250,235,0)');
         shine.addColorStop(0.5, 'rgba(255,250,235,0.85)');
         shine.addColorStop(1, 'rgba(255,250,235,0)');
-        ctx.shadowBlur = 0;
-        ctx.globalAlpha = 1;
+        ctx.save();
+        ctx.font = TITLE_FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = shine;
-        ctx.fillText(TITLE, cx, y);
+        ctx.fillText(TITLE, cx, 840 + rise);
+        ctx.restore();
       }
-      ctx.restore();
     }
 
     if (P.rule > 0) {
-      const y = 886;
       ctx.save();
-      ctx.lineWidth = 1.15;
-      for (const dir of [-1, 1]) {
-        const x0 = cx + dir * 24;
-        const x1 = cx + dir * 142;
-        const g = ctx.createLinearGradient(x0, 0, x1, 0);
-        g.addColorStop(0, 'rgba(255,205,222,' + (0.72 * P.rule) + ')');
-        g.addColorStop(1, 'rgba(255,205,222,0)');
-        ctx.strokeStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(x0, y);
-        ctx.lineTo(x1, y);
-        ctx.stroke();
-      }
+      ctx.globalAlpha = P.rule;
+      ctx.drawImage(ruleLayer, 0, RULE_L.y, FRAME.w, RULE_L.h);
       ctx.restore();
-      drawStar(cx, y, 4.6, 0.95 * P.rule, '#ffe6ef');
     }
 
     if (P.foot > 0) {
       ctx.save();
-      ctx.font = FOOT_FONT;
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = 'rgba(240,210,223,' + (0.9 * P.foot) + ')';
-      drawSpaced(FOOTER, cx, 932 + (1 - P.foot) * 10, 1.6);
+      ctx.globalAlpha = P.foot;
+      ctx.drawImage(footLayer, 0, FOOT_L.y + (1 - P.foot) * 10, FRAME.w, FOOT_L.h);
       ctx.restore();
     }
   }
 
-  // ---------- фон: ночное небо, звёзды ----------
-  function drawBackdrop(t) {
-    const { w, h, ox, oy, s } = state;
-    let g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#0c1b35');
-    g.addColorStop(0.38, '#0a162c');
-    g.addColorStop(0.72, '#081120');
-    g.addColorStop(1, '#04070f');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+  // ---------- фон: ночное небо (статичная часть в кэше), звёзды ----------
+  let bgCanvas = document.createElement('canvas');
+  let vigCanvas = document.createElement('canvas');
+
+  function buildBackdropCache() {
+    const { w, h, dpr, ox, oy, s } = state;
+    const W = Math.max(1, Math.round(w * dpr));
+    const H = Math.max(1, Math.round(h * dpr));
+
+    bgCanvas.width = W;
+    bgCanvas.height = H;
+    const g = bgCanvas.getContext('2d');
+    g.scale(dpr, dpr);
+    let gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#0c1b35');
+    gr.addColorStop(0.38, '#0a162c');
+    gr.addColorStop(0.72, '#081120');
+    gr.addColorStop(1, '#04070f');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
 
     // голубое сияние вокруг луны
     const mx = ox + MOON.x * s;
     const my = oy + MOON.y * s;
-    g = ctx.createRadialGradient(mx, my, MOON.r * s * 0.5, mx, my, Math.max(w, h) * 0.78);
-    g.addColorStop(0, 'rgba(74,104,176,0.36)');
-    g.addColorStop(0.42, 'rgba(36,58,114,0.17)');
-    g.addColorStop(1, 'rgba(8,12,26,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+    gr = g.createRadialGradient(mx, my, MOON.r * s * 0.5, mx, my, Math.max(w, h) * 0.78);
+    gr.addColorStop(0, 'rgba(74,104,176,0.36)');
+    gr.addColorStop(0.42, 'rgba(36,58,114,0.17)');
+    gr.addColorStop(1, 'rgba(8,12,26,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
 
     // тёплый розовый отблеск внизу
-    g = ctx.createRadialGradient(w * 0.5, h * 0.86, 0, w * 0.5, h * 0.86, Math.max(w, h) * 0.5);
-    g.addColorStop(0, 'rgba(112,56,88,0.24)');
-    g.addColorStop(1, 'rgba(8,12,26,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+    gr = g.createRadialGradient(w * 0.5, h * 0.86, 0, w * 0.5, h * 0.86, Math.max(w, h) * 0.5);
+    gr.addColorStop(0, 'rgba(112,56,88,0.24)');
+    gr.addColorStop(1, 'rgba(8,12,26,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+
+    vigCanvas.width = W;
+    vigCanvas.height = H;
+    const vg = vigCanvas.getContext('2d');
+    vg.scale(dpr, dpr);
+    const vgr = vg.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.36, w / 2, h / 2, Math.max(w, h) * 0.8);
+    vgr.addColorStop(0, 'rgba(0,0,0,0)');
+    vgr.addColorStop(1, 'rgba(0,0,0,0.52)');
+    vg.fillStyle = vgr;
+    vg.fillRect(0, 0, w, h);
+  }
+
+  function drawBackdrop(t) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(bgCanvas, 0, 0);
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
     for (const st of stars) {
       const tw = state.reduced ? 1 : 0.68 + 0.32 * Math.sin(t * st.tw + st.ph);
@@ -429,12 +538,7 @@
   }
 
   function drawVignette() {
-    const { w, h } = state;
-    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.36, w / 2, h / 2, Math.max(w, h) * 0.8);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.52)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(vigCanvas, 0, 0, state.w, state.h);
   }
 
   // ---------- луна и ветки (в логических координатах кадра) ----------
@@ -443,31 +547,11 @@
     const moonIn = state.reduced ? 1 : easeOut(seg(it, 0.1, 1.15));
     const brIn = state.reduced ? 1 : easeOut(seg(it, 0.35, 1.5));
 
-    // сияние вокруг луны
     if (moonIn > 0) {
       const pulse = state.reduced ? 1 : 0.9 + 0.1 * Math.sin(t * 0.6);
       ctx.save();
-      ctx.globalAlpha = moonIn;
-      let g = ctx.createRadialGradient(MOON.x, MOON.y, MOON.r * 0.9, MOON.x, MOON.y, MOON.r * 3.4);
-      g.addColorStop(0, 'rgba(196,214,255,' + (0.42 * pulse) + ')');
-      g.addColorStop(0.32, 'rgba(140,170,242,' + (0.16 * pulse) + ')');
-      g.addColorStop(1, 'rgba(80,110,200,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(MOON.x, MOON.y, MOON.r * 3.4, 0, TAU);
-      ctx.fill();
-
-      g = ctx.createRadialGradient(MOON.x, MOON.y, MOON.r * 0.9, MOON.x, MOON.y, MOON.r * 1.4);
-      g.addColorStop(0, 'rgba(255,247,228,' + (0.4 * pulse) + ')');
-      g.addColorStop(0.55, 'rgba(226,234,255,0.1)');
-      g.addColorStop(1, 'rgba(200,220,255,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(MOON.x, MOON.y, MOON.r * 1.4, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
+      ctx.globalAlpha = Math.min(1, moonIn * pulse);
+      ctx.drawImage(glowCanvas, MOON.x - GLOW_G, MOON.y - GLOW_G, GLOW_G * 2, GLOW_G * 2);
       ctx.globalAlpha = moonIn;
       ctx.drawImage(moonCanvas, MOON.x - moonR, MOON.y - moonR, moonR * 2, moonR * 2);
       ctx.restore();
@@ -555,12 +639,13 @@
       const hx = tmpA.x, hy = tmpA.y;
       let px = hx, py = hy;
       const tail = 0.034;
-      for (let sIdx = 0; sIdx < 3; sIdx++) {
+      const segs = LITE ? 2 : 3;
+      for (let sIdx = 0; sIdx < segs; sIdx++) {
         const uu = Math.max(0, u - tail * (sIdx + 1));
         flyPos(p, uu, tmpB);
         ctx.strokeStyle = p.col;
-        ctx.globalAlpha = (1 - sIdx / 3) * 0.4;
-        ctx.lineWidth = p.size * (0.92 - sIdx * 0.26);
+        ctx.globalAlpha = (1 - sIdx / segs) * 0.42;
+        ctx.lineWidth = p.size * (0.92 - sIdx * 0.28);
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(tmpB.x, tmpB.y);
@@ -749,8 +834,24 @@
   }
 
   // ---------- ввод ----------
-  function onPointerMove(e) {
+  // Активен только один палец/курсор. Второй палец (щипок) аккуратно завершает
+  // текущий штрих, чтобы линия не металась между пальцами.
+  const activePointers = new Set();
+
+  function endStroke() {
     if (!pointer.down) return;
+    pointer.down = false;
+    pointer.id = null;
+    if (pointer.stroke) {
+      if (pointer.stroke.endT == null) {
+        pointer.stroke.endT = (performance.now() - start) / 1000;
+      }
+      pointer.stroke = null;
+    }
+  }
+
+  function onPointerMove(e) {
+    if (!pointer.down || e.pointerId !== pointer.id) return;
     const tx = (e.clientX - state.ox) / state.s;
     const ty = (e.clientY - state.oy) / state.s;
     // лёгкое сглаживание дрожания курсора
@@ -775,11 +876,19 @@
   }
 
   function onPointerDown(e) {
-    if (e.button > 0 || pointer.down) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
     if (e.target && e.target.closest && e.target.closest('button')) return;
+    activePointers.add(e.pointerId);
+    if (activePointers.size > 1) {
+      // начался щипок / второй палец — завершаем штрих без скачка линии
+      endStroke();
+      return;
+    }
+    if (pointer.down) return;
     const lx = (e.clientX - state.ox) / state.s;
     const ly = (e.clientY - state.oy) / state.s;
     pointer.down = true;
+    pointer.id = e.pointerId;
     pointer.lx = lx;
     pointer.ly = ly;
     pointer.mx = lx;
@@ -792,21 +901,22 @@
     dropInk(lx, ly, true);
   }
 
-  function onPointerUp() {
-    if (!pointer.down) return;
-    pointer.down = false;
-    if (pointer.stroke) {
-      if (pointer.stroke.endT == null) {
-        pointer.stroke.endT = (performance.now() - start) / 1000;
-      }
-      pointer.stroke = null;
-    }
+  function onPointerUp(e) {
+    if (e && e.pointerId != null) activePointers.delete(e.pointerId);
+    if (pointer.down && (!e || e.pointerId == null || e.pointerId === pointer.id)) endStroke();
+  }
+
+  function onPointerLost() {
+    activePointers.clear();
+    endStroke();
   }
 
   function resize() {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, LITE ? 1.5 : 2);
+    const maxPx = LITE ? 1.4e6 : 4.2e6;
+    if (w * h * dpr * dpr > maxPx) dpr = Math.sqrt(maxPx / (w * h));
     state.w = w; state.h = h; state.dpr = dpr;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -819,6 +929,7 @@
     b.yMin = -state.oy / state.s - 40;
     b.yMax = FRAME.h + state.oy / state.s + 70;
     makeStars();
+    buildBackdropCache();
   }
 
   resize();
@@ -827,8 +938,8 @@
   window.addEventListener('pointerdown', onPointerDown, { passive: true });
   window.addEventListener('pointerup', onPointerUp, { passive: true });
   window.addEventListener('pointercancel', onPointerUp, { passive: true });
-  window.addEventListener('blur', onPointerUp);
-  window.addEventListener('pointerleave', onPointerUp, { passive: true });
+  window.addEventListener('blur', onPointerLost);
+  window.addEventListener('pointerleave', onPointerLost, { passive: true });
 
   // ---------- главный цикл ----------
   const start = performance.now();
@@ -871,5 +982,5 @@
   requestAnimationFrame(frame);
 
   // для отладки/тестов
-  window.__scene = { art, state, petalSprites, ink, strokes, pointer, fly, farPetals, nearPetals, moonCanvas, branchCanvas };
+  window.__scene = { art, state, petalSprites, ink, strokes, pointer, fly, farPetals, nearPetals, moonCanvas, branchCanvas, LITE, activePointers };
 })();

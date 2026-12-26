@@ -28,6 +28,7 @@ window.Mosaic = (function () {
     const boost = opts.boost != null ? opts.boost : 1.06;
     const jitter = opts.jitter != null ? opts.jitter : 0.1;
     const sparkleRate = opts.sparkleRate != null ? opts.sparkleRate : 0.05;
+    const sampleMul = opts.sampleMul != null ? opts.sampleMul : 1;
     const rand = rng(opts.seed || 1);
 
     const cols = Math.ceil(w / cell);
@@ -72,7 +73,7 @@ window.Mosaic = (function () {
         cells.push({ x, y, r, gg, b, am, lum });
 
         // точки для интро-анимации: «бусины света», которые слетаются в букет
-        if (am > 0.6 && rand() < 0.022 + lum * 0.032) {
+        if (am > 0.6 && rand() < (0.022 + lum * 0.032) * sampleMul) {
           samples.push({ x: (i + 0.5) * cell, y: (j + 0.5) * cell, r, g: gg, b, lum });
         }
 
