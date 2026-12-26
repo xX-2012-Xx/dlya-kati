@@ -307,9 +307,35 @@
   const CAPTION = 'ЭТОТ БУКЕТ';
   const TITLE = 'для Кати';
   const FOOTER = 'с нежностью и теплом';
-  const CAP_FONT = '600 20px "Palatino Linotype", "Book Antiqua", Georgia, serif';
-  const TITLE_FONT = '400 150px Gabriola, "Segoe Script", "Snell Roundhand", "Apple Chancery", "Palatino Linotype", Georgia, serif';
-  const FOOT_FONT = 'italic 27px Georgia, "Palatino Linotype", "Times New Roman", serif';
+  const CAP_FONT = '600 20px "Palatino Linotype", "Book Antiqua", Georgia, "Noto Serif", serif';
+  const FOOT_FONT = 'italic 27px Georgia, "Palatino Linotype", "Times New Roman", "Noto Serif", serif';
+
+  // Заголовок: на Windows/macOS берём каллиграфическую Gabriola (или аналог),
+  // а на Android и других системах — курсивный serif, подогнанный по ширине,
+  // чтобы «для Кати» никогда не обрезалось по краям экрана.
+  const TITLE_FIT = (function () {
+    const probe = document.createElement('canvas').getContext('2d');
+    function widthOf(font) {
+      probe.font = font;
+      return probe.measureText(TITLE).width;
+    }
+    const scriptStack = '"Gabriola", "Segoe Script", "Snell Roundhand", "Apple Chancery", "Palatino Linotype", Georgia, serif';
+    const serifW = widthOf('150px serif');
+    const scriptW = widthOf('400 150px ' + scriptStack);
+    if (Math.abs(scriptW - serifW) > 2) {
+      return { font: '400 150px ' + scriptStack, size: 150, width: scriptW };
+    }
+    const italicStack = '"Palatino Linotype", "Book Antiqua", Georgia, "Noto Serif", "Times New Roman", serif';
+    const base = 'italic 500 150px ' + italicStack;
+    const w150 = widthOf(base);
+    const maxW = 468; // поля по краям кадра
+    const size = w150 > maxW ? Math.floor(150 * maxW / w150) : 150;
+    const font = 'italic 500 ' + size + 'px ' + italicStack;
+    return { font, size, width: widthOf(font) };
+  })();
+  const TITLE_FONT = TITLE_FIT.font;
+  const TITLE_W = TITLE_FIT.width;
+  const TITLE_BASE = 840 - (150 - TITLE_FIT.size) * 0.22;
 
   // Надпись один раз рисуется в слои-кэши (свечение и градиенты запекаются),
   // а каждый кадр только выводится с нужной прозрачностью — так намного легче телефону.
@@ -350,17 +376,18 @@
     g.font = TITLE_FONT;
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
-    const y = 840;
-    const grad = g.createLinearGradient(0, y - 108, 0, y + 30);
+    const y = TITLE_BASE;
+    const k = TITLE_FIT.size / 150;
+    const grad = g.createLinearGradient(0, y - 108 * k, 0, y + 30 * k);
     grad.addColorStop(0, '#fff5f8');
     grad.addColorStop(0.34, '#ffdce8');
     grad.addColorStop(0.7, '#ffb3cd');
     grad.addColorStop(1, '#e88cae');
     g.fillStyle = grad;
     g.shadowColor = 'rgba(255,110,165,0.6)';
-    g.shadowBlur = 26 * TX;
+    g.shadowBlur = 26 * TX * k;
     g.fillText(TITLE, 288, y);
-    g.shadowBlur = 26 * TX * 0.45;
+    g.shadowBlur = 26 * TX * k * 0.45;
     g.shadowColor = 'rgba(255,190,150,0.45)';
     g.fillText(TITLE, 288, y);
   });
@@ -387,13 +414,6 @@
     g.fillStyle = 'rgba(240,210,223,0.9)';
     spacedOn(g, FOOTER, 288, 932, 1.6);
   });
-
-  // ширина заголовка — для бегущего блика
-  const TITLE_W = (function () {
-    const c = document.createElement('canvas').getContext('2d');
-    c.font = TITLE_FONT;
-    return c.measureText(TITLE).width;
-  })();
 
   function drawInscription(t) {
     const it = t / INTRO_SLOW;
@@ -441,7 +461,7 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = shine;
-        ctx.fillText(TITLE, cx, 840 + rise);
+        ctx.fillText(TITLE, cx, TITLE_BASE + rise);
         ctx.restore();
       }
     }
