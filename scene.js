@@ -321,8 +321,10 @@
     }
     const scriptStack = '"Gabriola", "Segoe Script", "Snell Roundhand", "Apple Chancery", "Palatino Linotype", Georgia, serif';
     const serifW = widthOf('150px serif');
+    const sansW = widthOf('150px sans-serif');
     const scriptW = widthOf('400 150px ' + scriptStack);
-    if (Math.abs(scriptW - serifW) > 2) {
+    // шрифт есть, только если ширина отличается и от serif, и от sans-serif
+    if (Math.abs(scriptW - serifW) > 2 && Math.abs(scriptW - sansW) > 2) {
       return { font: '400 150px ' + scriptStack, size: 150, width: scriptW };
     }
     const italicStack = '"Palatino Linotype", "Book Antiqua", Georgia, "Noto Serif", "Times New Roman", serif';
@@ -334,7 +336,9 @@
     return { font, size, width: widthOf(font) };
   })();
   const TITLE_FONT = TITLE_FIT.font;
-  const TITLE_W = TITLE_FIT.width;
+  // страховка от любых шрифтовых сюрпризов: fillText не даст заголовку стать шире кадра
+  const TITLE_MAX_W = 476;
+  const TITLE_W = Math.min(TITLE_FIT.width, TITLE_MAX_W);
   const TITLE_BASE = 840 - (150 - TITLE_FIT.size) * 0.22;
 
   // Надпись один раз рисуется в слои-кэши (свечение и градиенты запекаются),
@@ -386,10 +390,10 @@
     g.fillStyle = grad;
     g.shadowColor = 'rgba(255,110,165,0.6)';
     g.shadowBlur = 26 * TX * k;
-    g.fillText(TITLE, 288, y);
+    g.fillText(TITLE, 288, y, TITLE_MAX_W);
     g.shadowBlur = 26 * TX * k * 0.45;
     g.shadowColor = 'rgba(255,190,150,0.45)';
-    g.fillText(TITLE, 288, y);
+    g.fillText(TITLE, 288, y, TITLE_MAX_W);
   });
   const ruleLayer = textLayer(RULE_L.y, RULE_L.h, (g) => {
     const y = 886;
@@ -461,7 +465,7 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = shine;
-        ctx.fillText(TITLE, cx, TITLE_BASE + rise);
+        ctx.fillText(TITLE, cx, TITLE_BASE + rise, TITLE_MAX_W);
         ctx.restore();
       }
     }
@@ -1002,5 +1006,5 @@
   requestAnimationFrame(frame);
 
   // для отладки/тестов
-  window.__scene = { art, state, petalSprites, ink, strokes, pointer, fly, farPetals, nearPetals, moonCanvas, branchCanvas, LITE, activePointers };
+  window.__scene = { art, state, petalSprites, ink, strokes, pointer, fly, farPetals, nearPetals, moonCanvas, branchCanvas, LITE, activePointers, titleFit: { size: TITLE_FIT.size, width: TITLE_FIT.width, font: TITLE_FONT, maxW: TITLE_MAX_W } };
 })();
