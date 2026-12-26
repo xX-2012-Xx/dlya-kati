@@ -9,6 +9,8 @@
   // букет немного уменьшен и опущен, чтобы луна была хорошо видна
   const BQ = { scale: 0.92, dx: 28.3, dy: 60 };
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Вступление растянуто во столько раз (1.5 — в полтора раза медленнее).
+  const INTRO_SLOW = 1.5;
 
   const state = {
     w: 0, h: 0, dpr: 1, s: 1, ox: 0, oy: 0,
@@ -276,11 +278,12 @@
   const FOOT_FONT = 'italic 27px Georgia, "Palatino Linotype", "Times New Roman", serif';
 
   function drawInscription(t) {
+    const it = t / INTRO_SLOW;
     const P = state.reduced ? { cap: 1, title: 1, foot: 1, rule: 1 } : {
-      cap: easeOut(seg(t, 2.2, 2.9)),
-      title: easeOut(seg(t, 2.4, 3.35)),
-      rule: easeOut(seg(t, 2.9, 3.6)),
-      foot: easeOut(seg(t, 3.1, 3.8)),
+      cap: easeOut(seg(it, 2.2, 2.9)),
+      title: easeOut(seg(it, 2.4, 3.35)),
+      rule: easeOut(seg(it, 2.9, 3.6)),
+      foot: easeOut(seg(it, 3.1, 3.8)),
     };
     if (P.title <= 0) return;
     const cx = 288;
@@ -436,8 +439,9 @@
 
   // ---------- луна и ветки (в логических координатах кадра) ----------
   function drawSkyLayers(t) {
-    const moonIn = state.reduced ? 1 : easeOut(seg(t, 0.1, 1.15));
-    const brIn = state.reduced ? 1 : easeOut(seg(t, 0.35, 1.5));
+    const it = t / INTRO_SLOW;
+    const moonIn = state.reduced ? 1 : easeOut(seg(it, 0.1, 1.15));
+    const brIn = state.reduced ? 1 : easeOut(seg(it, 0.35, 1.5));
 
     // сияние вокруг луны
     if (moonIn > 0) {
@@ -480,22 +484,22 @@
   // ---------- букет кристаллизуется тайлами вслед за «бусинами света» ----------
   function drawMosaic(t) {
     ctx.save();
+    const it = t / INTRO_SLOW;
+    if (it < REV.t0 - 0.1 && !state.reduced && (tileIdx < tiles.length || popping.length)) {
+      ctx.restore();
+      return;
+    }
     ctx.translate(BQ.dx, BQ.dy);
     ctx.scale(BQ.scale, BQ.scale);
-
     if (state.reduced || (tileIdx >= tiles.length && popping.length === 0)) {
       ctx.drawImage(art.canvas, 0, 0, art.logicalW, art.logicalH);
       ctx.restore();
       return;
     }
-    if (t < REV.t0 - 0.1) {
-      ctx.restore();
-      return;
-    }
 
-    while (tileIdx < tiles.length && tiles[tileIdx].t <= t) {
+    while (tileIdx < tiles.length && tiles[tileIdx].t <= it) {
       const p = tiles[tileIdx++];
-      p.started = t;
+      p.started = it;
       popping.push(p);
     }
 
@@ -505,7 +509,7 @@
     // тайлы, которые проявляются прямо сейчас
     for (let i = popping.length - 1; i >= 0; i--) {
       const p = popping[i];
-      const a = clamp((t - p.started) / REV.fade, 0, 1);
+      const a = clamp((it - p.started) / REV.fade, 0, 1);
       if (a >= 1) {
         rctx.drawImage(art.canvas, p.sx, p.sy, p.sw, p.sh, p.sx, p.sy, p.sw, p.sh);
         popping.splice(i, 1);
@@ -533,13 +537,14 @@
   }
 
   function drawFlight(t) {
-    if (state.reduced || t < FLY.start || t > FLY.end + 0.45) return;
+    const it = t / INTRO_SLOW;
+    if (state.reduced || it < FLY.start || it > FLY.end + 0.45) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     for (let i = 0; i < fly.length; i++) {
       const p = fly[i];
-      const u = (t - p.t0) / p.dur;
+      const u = (it - p.t0) / p.dur;
       if (u <= 0) continue;
       if (u >= 1) {
         const k = ((u - 1) * p.dur) / 0.2;
@@ -579,7 +584,7 @@
 
   function drawSparkles(t) {
     const sp = art.sparkles;
-    const intro = state.reduced ? 1 : seg(t, 1.85, 2.75);
+    const intro = state.reduced ? 1 : seg(t / INTRO_SLOW, 1.85, 2.75);
     if (intro <= 0) return;
     for (let i = 0; i < sp.length; i++) {
       const s = sp[i];
@@ -848,7 +853,7 @@
     ctx.scale(state.s, state.s);
 
     drawSkyLayers(t);
-    const petalIn = state.reduced ? 1 : seg(t, 1.7, 2.9);
+    const petalIn = state.reduced ? 1 : seg(t / INTRO_SLOW, 1.7, 2.9);
     drawPetalList(farPetals, t, petalIn);
     drawMosaic(t);
     drawFlight(t);
